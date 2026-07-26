@@ -9,11 +9,12 @@ function hexToRgba(hex: string, alpha: number): string {
   const r = parseInt(hex.slice(0, 2), 16);
   const g = parseInt(hex.slice(2, 4), 16);
   const b = parseInt(hex.slice(4, 6), 16);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  const a = hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : alpha;
+  return `rgba(${r}, ${g}, ${b}, ${a})`;
 }
 
 function isValidHex(hex: string): boolean {
-  return /^[0-9a-fA-F]{6}$/.test(hex);
+  return /^([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(hex);
 }
 
 function applyColorParams(urlParams: URLSearchParams) {
@@ -32,7 +33,6 @@ function applyColorParams(urlParams: URLSearchParams) {
     colors[key] = isValidHex(raw) ? raw : fallback;
   }
 
-  // The border glow follows the title color unless it is overridden on its own.
   const rawBorder = urlParams.get("bordercolor") ?? "";
   const borderColor = isValidHex(rawBorder) ? rawBorder : colors.titlecolor;
 
@@ -167,7 +167,6 @@ function App() {
     const word: string = decodeURIComponent(selectedWord);
     _config.Word = word;
 
-    // Never reveal past MaxClues, and never past the word itself.
     const revealLimit = _config.MaxClues !== null ? Math.min(_config.MaxClues, word.length) : word.length;
     const clueCount = Math.min(INITIAL_CLUES ? Number(INITIAL_CLUES) : 2, revealLimit);
     _config.RevealCount = clueCount;
@@ -187,7 +186,6 @@ function App() {
       if (_config.RevealCount < revealLimit) return;
       clearInterval(interval);
 
-      // Only fires once the whole word is out there for everyone to see.
       if (_config.AutoRegenerate && _config.RevealCount >= word.length) handleNoWinner();
     }, _config.ClueSpeed + _config.ClueDelay);
 
