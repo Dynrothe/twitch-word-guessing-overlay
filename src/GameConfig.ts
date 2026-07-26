@@ -6,6 +6,8 @@ export type GameConfig = {
   ClueSpeed: number;
   ClueDelay: number;
   RestartSpeed: number;
+  MaxClues: number | null;
+  AutoRegenerate: boolean;
   ShowLeaderboardIndex: number;
   WordList: string[];
   Leaderboard: PlayerType[];
@@ -18,6 +20,7 @@ export type GameConfig = {
   initializeGame: Function;
   setDisplayWord: Function;
   setWinner: Function;
+  setNoWinner: Function;
   updateLeaderboard: Function;
   showLeaderboardUI: Function;
 };

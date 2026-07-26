@@ -73,6 +73,12 @@ h3 {
   text-shadow: 0px 0px 10px var(--first-glow);
 }
 
+.nowinner {
+  font-size: clamp(20px, 5vw, 100px);
+  color: var(--text-color);
+  opacity: 0.75;
+}
+
 .secondplace {
   font-size: clamp(20px, 5vw, 100px);
   color: var(--second-color);

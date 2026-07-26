@@ -32,10 +32,14 @@ function applyColorParams(urlParams: URLSearchParams) {
     colors[key] = isValidHex(raw) ? raw : fallback;
   }
 
+  // The border glow follows the title color unless it is overridden on its own.
+  const rawBorder = urlParams.get("bordercolor") ?? "";
+  const borderColor = isValidHex(rawBorder) ? rawBorder : colors.titlecolor;
+
   const root = document.documentElement;
   root.style.setProperty("--title-color", `#${colors.titlecolor}`);
   root.style.setProperty("--title-glow", hexToRgba(colors.titlecolor, 0.8));
-  root.style.setProperty("--accent-glow", hexToRgba(colors.titlecolor, 0.3));
+  root.style.setProperty("--accent-glow", hexToRgba(borderColor, 0.3));
   root.style.setProperty("--bg-color", `#${colors.bgcolor}`);
   root.style.setProperty("--text-color", `#${colors.textcolor}`);
   root.style.setProperty("--first-color", `#${colors.firstcolor}`);
@@ -69,6 +73,8 @@ function App() {
   const DELAY = urlParams.get("delay");
   const RESTART_SPEED = urlParams.get("restartspeed");
   const INITIAL_CLUES = urlParams.get("initialclues");
+  const MAX_CLUES = urlParams.get("maxclues");
+  const AUTO_REGENERATE = urlParams.get("autoregen");
   const SHOW_LEADERBOARD = urlParams.get("showleaderboard");
   const SHOWLBINDEX = urlParams.get("showlbindex");
 
@@ -79,6 +85,7 @@ function App() {
 
   const [displayWord, setDisplayWord] = useState<string[]>([]);
   const [winner, setWinner] = useState<string>();
+  const [noWinner, setNoWinner] = useState<boolean>(false);
   const [showLeaderboard, setShowLeaderboard] = useState<boolean>(false);
 
   const config = useRef<GameConfig>({
@@ -87,6 +94,8 @@ function App() {
     ClueSpeed: SPEED ? Number(SPEED) * 1000 : 15000,
     ClueDelay: DELAY ? Number(DELAY) * 1000 : 0,
     RestartSpeed: RESTART_SPEED ? Number(RESTART_SPEED) * 1000 : 5000,
+    MaxClues: MAX_CLUES && Number(MAX_CLUES) > 0 ? Number(MAX_CLUES) : null,
+    AutoRegenerate: String(AUTO_REGENERATE).toLowerCase() === "true",
     ShowLeaderboardIndex: SHOWLBINDEX ? Number(SHOWLBINDEX) : 1,
     WordList: [],
     Leaderboard: [],
@@ -99,6 +108,7 @@ function App() {
     initializeGame: () => initializeGame(),
     setDisplayWord: setDisplayWord,
     setWinner: setWinner,
+    setNoWinner: setNoWinner,
     updateLeaderboard: (w: string) => updateLeaderboard(w),
     showLeaderboardUI: () => showLeaderboardUI(),
   });
@@ -137,26 +147,48 @@ function App() {
     initializeGame();
   }, [fetchedWordList]);
 
+  const handleNoWinner = () => {
+    const _config: GameConfig = config.current;
+
+    _config.IsGameOver = true;
+    setNoWinner(true);
+
+    window.setTimeout(() => {
+      initializeGame();
+    }, _config.RestartSpeed);
+  };
+
   const initializeGame = () => {
     const _config: GameConfig = config.current;
 
     if (_config.WordList.length === 0) return;
-    const clueCount = INITIAL_CLUES ? Number(INITIAL_CLUES) : 2;
-    _config.RevealCount = clueCount;
 
     const selectedWord: string = _config.WordList[Math.floor(Math.random() * _config.WordList.length)];
-    _config.Word = decodeURIComponent(selectedWord);
+    const word: string = decodeURIComponent(selectedWord);
+    _config.Word = word;
 
-    setDisplayWord(selectedWord.split("").map((letter, index) => (index < clueCount ? letter : "_")));
+    // Never reveal past MaxClues, and never past the word itself.
+    const revealLimit = _config.MaxClues !== null ? Math.min(_config.MaxClues, word.length) : word.length;
+    const clueCount = Math.min(INITIAL_CLUES ? Number(INITIAL_CLUES) : 2, revealLimit);
+    _config.RevealCount = clueCount;
+
+    setDisplayWord(word.split("").map((letter, index) => (index < clueCount ? letter : "_")));
     _config.IsGameOver = false;
+    setNoWinner(false);
 
     const interval = setInterval(() => {
-      if (_config.RevealCount >= _config.Word!.length) return clearInterval(interval);
+      if (_config.RevealCount >= revealLimit) return clearInterval(interval);
       _config.RevealCount += 1;
 
       setDisplayWord((prev) =>
-        _config.Word!.split("").map((letter, index) => (index < _config.RevealCount ? letter : prev[index] || "_")),
+        word.split("").map((letter, index) => (index < _config.RevealCount ? letter : prev[index] || "_")),
       );
+
+      if (_config.RevealCount < revealLimit) return;
+      clearInterval(interval);
+
+      // Only fires once the whole word is out there for everyone to see.
+      if (_config.AutoRegenerate && _config.RevealCount >= word.length) handleNoWinner();
     }, _config.ClueSpeed + _config.ClueDelay);
 
     _config.IntervalIdRef = interval;
@@ -211,7 +243,15 @@ function App() {
         <div>
           <h2>Guess the word!</h2>
           <h3>{displayWord.join(" ")}</h3>
-          {config.current.IsGameOver ? <h3 className="winner">🎉 {winner} guessed correctly! 🎉</h3> : <h3></h3>}
+          {config.current.IsGameOver ? (
+            noWinner ? (
+              <h3 className="nowinner">Nobody guessed the word!</h3>
+            ) : (
+              <h3 className="winner">🎉 {winner} guessed correctly! 🎉</h3>
+            )
+          ) : (
+            <h3></h3>
+          )}
         </div>
       ) : (
         <div style={{ alignItems: "center" }}>
