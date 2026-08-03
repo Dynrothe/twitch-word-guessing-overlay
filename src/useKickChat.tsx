@@ -1,19 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { GameConfig } from "./GameConfig";
 
 const WS_URL = "wss://ws-us2.pusher.com/app/32cbd69e4b950bf97679?protocol=7&client=js&version=8.4.0-rc2&flash=false";
 
 export default function useKickChat(config: any, wordList: string[] | undefined) {
-  const [connected, setConnected] = useState(false);
-  const [initialized, setInitialized] = useState<boolean>(false);
+  const initialized = useRef<boolean>(false);
   const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
     const _config: GameConfig = config.current;
 
-    if (!_config.Channel || !_config.KICK || connected || initialized || !wordList) return;
+    if (!_config.Channel || !_config.KICK || initialized.current || !wordList) return;
 
-    setInitialized(true);
+    initialized.current = true;
 
     const kickChannel: string = _config.Channel.toLowerCase();
     let closedByEffect = false;
@@ -22,12 +21,13 @@ export default function useKickChat(config: any, wordList: string[] | undefined)
       const channelName = await getChannelRoomID(kickChannel);
       if (!channelName) return console.error("Could not get Kick channel ID.");
 
+      if (closedByEffect) return;
+
       console.log("Attempting to establish connection...");
       const ws = new WebSocket(WS_URL);
       wsRef.current = ws;
 
       ws.addEventListener("open", () => {
-        setConnected(true);
         const subscribeFrame = JSON.stringify({
           event: "pusher:subscribe",
           data: { auth: "", channel: channelName },
@@ -73,7 +73,7 @@ export default function useKickChat(config: any, wordList: string[] | undefined)
                 clearInterval(timer);
               },
               _config.RestartSpeed,
-              config
+              config,
             );
           }
         } catch {
@@ -86,15 +86,16 @@ export default function useKickChat(config: any, wordList: string[] | undefined)
       });
 
       ws.addEventListener("close", (ev) => {
-        setConnected(false);
         console.log(
-          `DISCONNECTED: code ${ev.code}, message "${ev.reason || "unkown"}" ${closedByEffect ? " (cleanup)" : ""}`
+          `DISCONNECTED: code ${ev.code}, message "${ev.reason || "unkown"}" ${closedByEffect ? " (cleanup)" : ""}`,
         );
       });
     })();
 
     return () => {
       closedByEffect = true;
+      initialized.current = false;
+
       const ws = wsRef.current;
       if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
         try {

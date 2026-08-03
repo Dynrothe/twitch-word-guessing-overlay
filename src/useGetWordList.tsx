@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const defaultWords = [
   "apple",
@@ -103,6 +103,34 @@ const defaultWords = [
   "saddle",
 ];
 
+const CACHE_TTL_MS = 10 * 60 * 1000;
+
+const cacheKey = (url: string) => `wg_wordlist:${url}`;
+
+const readCachedWordList = (url: string): string[] | null => {
+  try {
+    const raw = sessionStorage.getItem(cacheKey(url));
+    if (!raw) return null;
+
+    const cached = JSON.parse(raw) as { fetchedAt: number; words: string[] };
+
+    if (!Array.isArray(cached.words) || cached.words.length === 0) return null;
+    if (Date.now() - cached.fetchedAt > CACHE_TTL_MS) return null;
+
+    return cached.words;
+  } catch {
+    return null;
+  }
+};
+
+const writeCachedWordList = (url: string, words: string[]) => {
+  try {
+    sessionStorage.setItem(cacheKey(url), JSON.stringify({ fetchedAt: Date.now(), words }));
+  } catch {
+    // Do nothing
+  }
+};
+
 export const useGetWordList = () => {
   const urlParams = new URLSearchParams(window.location.search);
 
@@ -112,6 +140,7 @@ export const useGetWordList = () => {
   const [wordList, setWordList] = useState<string[]>();
   const [initialized, setInitialized] = useState<boolean>(false);
   const [refetch, setRefetch] = useState<number>(0);
+  const retryTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -121,11 +150,20 @@ export const useGetWordList = () => {
       if (WORD_LIST) return setWordList(WORD_LIST.split(","));
       if (!WORD_LIST_URL) return setWordList(defaultWords);
 
+      if (refetch === 0) {
+        const cachedWords = readCachedWordList(WORD_LIST_URL);
+
+        if (cachedWords) {
+          setInitialized(true);
+          return setWordList(cachedWords);
+        }
+      }
+
       const REQUEST = await fetch("https://jere.io/proxy/api/fetch?url=" + WORD_LIST_URL);
       const wordListText = await REQUEST.text();
 
       if (wordListText === "{}") {
-        setTimeout(() => {
+        retryTimerRef.current = window.setTimeout(() => {
           console.log("Refetching word guesser list...");
           setRefetch((old) => old + 1);
         }, 3000);
@@ -133,9 +171,19 @@ export const useGetWordList = () => {
         return;
       }
 
+      const words = wordListText.split(",");
+
+      writeCachedWordList(WORD_LIST_URL, words);
       setInitialized(true);
-      setWordList(wordListText.split(","));
+      setWordList(words);
     })();
+
+    return () => {
+      if (retryTimerRef.current === null) return;
+
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    };
   }, [refetch]);
 
   return wordList;

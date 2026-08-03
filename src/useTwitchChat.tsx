@@ -14,7 +14,9 @@ const useTwitchChat = (config: any, wordList: string[] | undefined) => {
     const twitchChannel: string = _config.Channel.toLowerCase();
     const twitchClient = tmi.Client({ channels: [twitchChannel] });
 
-    twitchClient.connect();
+    twitchClient.connect().catch((error) => {
+      console.error("FAILED TO CONNECT TO TWITCH CHAT", error);
+    });
 
     twitchClient.on("connected", () => {
       console.log("Connected to twitch chat!");
@@ -49,10 +51,18 @@ const useTwitchChat = (config: any, wordList: string[] | undefined) => {
             clearInterval(timer);
           },
           _config.RestartSpeed,
-          config
+          config,
         );
       }
     });
+
+    return () => {
+      initialized.current = false;
+
+      twitchClient.disconnect().catch(() => {
+        // Do nothing
+      });
+    };
   }, [wordList]);
 };
 
