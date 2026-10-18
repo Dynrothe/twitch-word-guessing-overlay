@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { GameConfig } from "./GameConfig";
 
-const WS_URL = "wss://ws-us2.pusher.com/app/32cbd69e4b950bf97679?protocol=7&client=js&version=8.4.0-rc2&flash=false";
+const WS_URL = "wss://ws-us2.pusher.com/app/34bf7a0ff419a2a775b9?protocol=7&client=js&version=8.4.0-rc2&flash=false";
 
 export default function useKickChat(config: any, wordList: string[] | undefined) {
   const initialized = useRef<boolean>(false);
