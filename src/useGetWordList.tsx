@@ -105,6 +105,10 @@ const defaultWords = [
 
 const CACHE_TTL_MS = 10 * 60 * 1000;
 
+const cleanWords = (words: string[]): string[] => words.map((word) => word.trim()).filter((word) => word.length > 0);
+
+const parseWordList = (text: string): string[] => cleanWords(text.split(","));
+
 const cacheKey = (url: string) => `wg_wordlist:${url}`;
 
 const readCachedWordList = (url: string): string[] | null => {
@@ -114,10 +118,11 @@ const readCachedWordList = (url: string): string[] | null => {
 
     const cached = JSON.parse(raw) as { fetchedAt: number; words: string[] };
 
-    if (!Array.isArray(cached.words) || cached.words.length === 0) return null;
+    if (!Array.isArray(cached.words)) return null;
     if (Date.now() - cached.fetchedAt > CACHE_TTL_MS) return null;
 
-    return cached.words;
+    const words = cleanWords(cached.words);
+    return words.length > 0 ? words : null;
   } catch {
     return null;
   }
@@ -147,7 +152,7 @@ export const useGetWordList = () => {
       if (initialized) return;
 
       if (!WORD_LIST && !WORD_LIST_URL) setWordList(defaultWords);
-      if (WORD_LIST) return setWordList(WORD_LIST.split(","));
+      if (WORD_LIST) return setWordList(parseWordList(WORD_LIST));
       if (!WORD_LIST_URL) return setWordList(defaultWords);
 
       if (refetch === 0) {
@@ -171,7 +176,7 @@ export const useGetWordList = () => {
         return;
       }
 
-      const words = wordListText.split(",");
+      const words = parseWordList(wordListText);
 
       writeCachedWordList(WORD_LIST_URL, words);
       setInitialized(true);
